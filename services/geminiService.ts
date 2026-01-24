@@ -6,13 +6,12 @@ const ai = new GoogleGenAI({ apiKey: process.env.API_KEY || '' });
 
 /**
  * AI PLANNER: Uses Gemini 3 Flash Preview with Google Search 
- * to suggest high-impact tasks based on current trends and user context.
  */
 export const getAISuggestions = async (existingTasks: Task[]): Promise<Partial<Task>[]> => {
   const unfinishedTasks = existingTasks.filter(t => !t.completed).map(t => t.title);
   const prompt = unfinishedTasks.length > 0 
     ? `My current task list: ${unfinishedTasks.join(', ')}. Use Google Search to find up-to-date productivity insights for 2025. Suggest 3 high-impact, actionable tasks that would complement my focus and help me win my day.`
-    : `Search for current high-performance habits and trending productivity strategies for 2025. Suggest 3 foundational tasks to start a winning daily routine.`;
+    : `Search for current high-performance habits for 2025. Suggest 3 foundational tasks to start a winning daily routine.`;
 
   try {
     const response = await ai.models.generateContent({
@@ -33,7 +32,7 @@ export const getAISuggestions = async (existingTasks: Task[]): Promise<Partial<T
             required: ['title', 'priority', 'category']
           }
         },
-        systemInstruction: "You are Focura AI, a tactical productivity advisor. Use Google Search to ensure your recommendations are based on real-time 2025 performance data."
+        systemInstruction: "You are Focura AI. Use Google Search to ensure recommendations are based on 2025 performance data."
       }
     });
 
@@ -46,7 +45,6 @@ export const getAISuggestions = async (existingTasks: Task[]): Promise<Partial<T
 
 /**
  * STRATEGIC DECISION: Uses Gemini 3 Pro Preview with Thinking Mode (32k budget)
- * for complex reasoning about what the user should focus on next.
  */
 export interface FocusRecommendation {
   taskId: string;
@@ -57,7 +55,8 @@ export interface FocusRecommendation {
 export const getBestFocusTask = async (
   tasks: Task[], 
   currentEnergy: 'low' | 'medium' | 'high',
-  timeAvailable: number
+  timeAvailable: number,
+  stats: { completedToday: number; focusSessionsToday: number; dailyScore: number }
 ): Promise<FocusRecommendation | null> => {
   const activeTasks = tasks.filter(t => !t.completed);
   if (activeTasks.length === 0) return null;
@@ -66,11 +65,16 @@ export const getBestFocusTask = async (
     `- ${t.title} [ID: ${t.id}] (Priority: ${t.priority}, Energy Req: ${t.energy_level})`
   ).join('\n');
 
-  const prompt = `Energy: ${currentEnergy}. Available Time: ${timeAvailable} min. 
-  Objectives:
+  const prompt = `
+  OPERATOR STATUS:
+  - Energy: ${currentEnergy}
+  - Time: ${timeAvailable} min
+  - Today's Score: ${stats.dailyScore} (${stats.completedToday} tasks, ${stats.focusSessionsToday} focus cycles)
+  
+  OBJECTIVES:
   ${context}
   
-  Think deeply about which objective provides the maximum strategic leverage. Factor in energy cost, priority, and current time constraints. Provide your definitive reasoning.`;
+  Think deeply. Analyze the user's momentum. If their score is low but they have many focus cycles, they are 'drifting'—recommend a high-priority task completion. If they have high tasks but low focus, recommend a deep work session. Provide a definitive 'Next Move'.`;
 
   try {
     const response = await ai.models.generateContent({
@@ -88,7 +92,7 @@ export const getBestFocusTask = async (
           },
           required: ['taskId', 'reason', 'suggestedDuration']
         },
-        systemInstruction: "You are the Focura Strategy Engine. Use your deep thinking capacity to prioritize high-performance outcomes above simple task completion."
+        systemInstruction: "You are the Focura Strategy Engine. Reason through the user's productivity data to maximize their Daily Score and momentum."
       }
     });
 
@@ -99,9 +103,6 @@ export const getBestFocusTask = async (
   }
 };
 
-/**
- * LOW-LATENCY TIPS: Uses Gemini 2.5 Flash Lite for fast tactical advice.
- */
 export const getQuickTip = async (taskTitle: string): Promise<string> => {
   try {
     const response = await ai.models.generateContent({
@@ -114,14 +115,11 @@ export const getQuickTip = async (taskTitle: string): Promise<string> => {
   }
 };
 
-/**
- * SPEECH GENERATION: Uses Gemini 2.5 Flash Preview TTS
- */
 export const speakGuidance = async (text: string) => {
   try {
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash-preview-tts",
-      contents: [{ parts: [{ text: `Say this like a focused military commander: ${text}` }] }],
+      contents: [{ parts: [{ text: `Say this like a professional focus coach: ${text}` }] }],
       config: {
         responseModalities: [Modality.AUDIO],
         speechConfig: {
